@@ -20,7 +20,7 @@ import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 // Internal imports
 import { theme, commonStyles, categoryColors } from '../styles/theme';
 import { dateUtils, currencyUtils, validationUtils, errorUtils } from '../utils';
-import { expenseRepository } from '../database/expenseRepository';
+import { apiAzureExpenseRepository } from '../database/apiAzureExpenseRepository';
 import { aiCategorizer } from '../services/aiCategorizer';
 import { Expense, ExpenseCategory, PaymentMethod } from '../types';
 
@@ -77,7 +77,7 @@ const ExpenseDetailScreen: React.FC<ExpenseDetailScreenProps> = ({ navigation, r
   const loadExpenseDetails = async () => {
     try {
       setIsLoading(true);
-      const expenseData = await expenseRepository.getExpenseById(expenseId);
+      const expenseData = await apiAzureExpenseRepository.getExpenseById(expenseId);
       
       if (!expenseData) {
         Alert.alert('Error', 'Expense not found.', [
@@ -166,7 +166,7 @@ const ExpenseDetailScreen: React.FC<ExpenseDetailScreenProps> = ({ navigation, r
         paymentMethod: formData.paymentMethod,
       };
 
-      const updatedExpense = await expenseRepository.updateExpense(expense.id!, updates);
+      const updatedExpense = await apiAzureExpenseRepository.updateExpense(expense.id!, updates);
       
       setExpense(updatedExpense);
       setIsEditing(false);
@@ -205,7 +205,7 @@ const ExpenseDetailScreen: React.FC<ExpenseDetailScreenProps> = ({ navigation, r
 
     try {
       setIsDeleting(true);
-      await expenseRepository.deleteExpense(expense.id!);
+      await apiAzureExpenseRepository.deleteExpense(expense.id!);
       
       Alert.alert('Success', 'Expense deleted successfully!', [
         { text: 'OK', onPress: () => navigation.goBack() },

@@ -19,10 +19,48 @@ import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 // Internal imports
 import { theme, commonStyles, categoryColors } from '../styles/theme';
 import { dateUtils, currencyUtils, errorUtils } from '../utils';
-import { expenseRepository } from '../database/expenseRepository';
-import { budgetRepository } from '../database/budgetRepository';
+import { apiAzureBudgetRepository } from '../database/apiAzureBudgetRepository';
+import { apiAzureExpenseRepository } from '../database/apiAzureExpenseRepository';
 import { Expense, BudgetProgress } from '../types';
 import { navigationUtils } from '../navigation/AppNavigation';
+import { NetworkTester } from '../components/NetworkTester';
+
+// TEMPORARY: Add exact curl equivalent test
+const testDirectConnection = async () => {
+  console.log('🧪 [DIRECT TEST] Testing exact curl equivalent...');
+  
+  try {
+    // Test 1: Health check (exact curl equivalent)
+    console.log('📊 Testing health endpoint...');
+    const healthResponse = await fetch('http://localhost:3000/health', {
+      method: 'GET',
+      headers: {
+        'Accept': '*/*',
+        'User-Agent': 'PocketBudget-RN/1.0'
+      }
+    });
+    console.log(`✅ Health Response: ${healthResponse.status}`);
+    const healthData = await healthResponse.json();
+    console.log('Health Data:', healthData);
+
+    // Test 2: Budget progress (exact curl equivalent)
+    console.log('📋 Testing budget progress...');
+    const budgetResponse = await fetch('http://localhost:3000/api/budgets/progress', {
+      method: 'GET',
+      headers: {
+        'Accept': '*/*',
+        'User-Agent': 'PocketBudget-RN/1.0'
+      }
+    });
+    console.log(`✅ Budget Response: ${budgetResponse.status}`);
+    const budgetData = await budgetResponse.json();
+    console.log('Budget Data:', budgetData);
+
+    console.log('🎉 All direct tests passed!');
+  } catch (error) {
+    console.error('❌ Direct test failed:', error);
+  }
+};
 
 interface HomeScreenProps {
   navigation: any;
@@ -48,41 +86,104 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   const [refreshing, setRefreshing] = useState(false);
 
   /**
+   * Run database diagnostic when there's an error
+   */
+  const runDatabaseDiagnostic = async () => {
+    try {
+      // Import dynamically to avoid circular dependencies
+      const { default: DatabaseDiagnostic } = await import('../utils/DatabaseDiagnostic');
+      return await DatabaseDiagnostic.runDiagnostics();
+    } catch (error) {
+      console.error('[HomeScreen] Failed to run diagnostics:', error);
+      return false;
+    }
+  };
+
+  /**
    * Load dashboard data
    */
   const loadDashboardData = async () => {
     try {
+      console.log('[HomeScreen] Loading dashboard data...');
+      
+      // TEMPORARY: Test direct network connection first
+      console.log('[HomeScreen] Testing direct network connection...');
+      await testDirectConnection();
+      console.log('[HomeScreen] ✅ Direct network test completed');
+      
       const today = dateUtils.getTodayString();
       const weekRange = dateUtils.getDateRangeForPeriod('week');
       const monthRange = dateUtils.getDateRangeForPeriod('month');
 
-      // Load expense statistics
-      const [todayExpenses, weekExpenses, monthExpenses] = await Promise.all([
-        expenseRepository.getTotalExpenses(today, today),
-        expenseRepository.getTotalExpenses(weekRange.startDate, weekRange.endDate),
-        expenseRepository.getTotalExpenses(monthRange.startDate, monthRange.endDate),
-      ]);
+      // Load budget progress with better error handling
+      let budgetProgress: BudgetProgress[] = [];
+      try {
+        budgetProgress = await apiAzureBudgetRepository.getAllBudgetProgress();
+        console.log('[HomeScreen] Budget progress loaded successfully');
+      } catch (budgetError) {
+        console.error('[HomeScreen] Error loading budget progress:', budgetError);
+        budgetProgress = []; // Fallback to empty array
+      }
 
-      // Load recent expenses
-      const recentExpensesResult = await expenseRepository.getExpenses({
-        period: 'month',
-      }, 5);
+      // Load expense statistics with better error handling
+      let todayExpenses = 0, weekExpenses = 0, monthExpenses = 0;
+      try {
+        [todayExpenses, weekExpenses, monthExpenses] = await Promise.all([
+          apiAzureExpenseRepository.getTotalExpensesByDateRange(today, today),
+          apiAzureExpenseRepository.getTotalExpensesByDateRange(weekRange.startDate, weekRange.endDate),
+          apiAzureExpenseRepository.getTotalExpensesByDateRange(monthRange.startDate, monthRange.endDate),
+        ]);
+        console.log('[HomeScreen] Expense statistics loaded successfully');
+      } catch (expenseError) {
+        console.error('[HomeScreen] Error loading expense statistics:', expenseError);
+        todayExpenses = weekExpenses = monthExpenses = 0; // Fallback to zeros
+      }
+
+      // Load recent expenses with better error handling
+      let recentExpenses: Expense[] = [];
+      try {
+        recentExpenses = await apiAzureExpenseRepository.getRecentExpenses(5);
+        console.log('[HomeScreen] Recent expenses loaded successfully');
+      } catch (recentError) {
+        console.error('[HomeScreen] Error loading recent expenses:', recentError);
+        // Continue with empty array instead of failing completely
+      }
       
-      // Load budget progress
-      const budgetProgress = await budgetRepository.getAllBudgetProgress(today);
-
       setDashboardData({
         todayExpenses,
         weekExpenses,
         monthExpenses,
-        recentExpenses: recentExpensesResult.expenses,
+        recentExpenses,
         budgetProgress,
       });
+      
+      console.log('[HomeScreen] Dashboard data loaded successfully');
 
     } catch (error) {
       console.error('[HomeScreen] Error loading dashboard data:', error);
       errorUtils.logError(error as Error, 'HomeScreen.loadDashboardData');
-      Alert.alert('Error', 'Failed to load dashboard data. Please try again.');
+      
+      // Show error and offer to run diagnostic
+      Alert.alert(
+        'Dashboard Error',
+        'Failed to load dashboard data. Would you like to run diagnostics?',
+        [
+          {
+            text: 'Run Diagnostic',
+            onPress: async () => {
+              const diagnosticResult = await runDatabaseDiagnostic();
+              if (diagnosticResult) {
+                // Try loading again if diagnostic was successful
+                loadDashboardData();
+              }
+            }
+          },
+          {
+            text: 'Cancel',
+            style: 'cancel'
+          }
+        ]
+      );
     } finally {
       setIsLoading(false);
       setRefreshing(false);

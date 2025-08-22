@@ -178,12 +178,12 @@ export class CurrencyUtils {
   /**
    * Format amount as currency
    */
-  static formatCurrency(amount: number, currency = 'USD'): string {
-    return new Intl.NumberFormat('en-US', {
+  static formatCurrency(amount: number, currency = 'INR'): string {
+    return new Intl.NumberFormat('en-IN', {
       style: 'currency',
       currency,
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
     }).format(amount);
   }
 
@@ -362,7 +362,9 @@ export class PerformanceUtils {
       set: (key: string, value: T) => {
         if (cache.size >= maxSize) {
           const firstKey = cache.keys().next().value;
-          cache.delete(firstKey);
+          if (typeof firstKey !== 'undefined') {
+            cache.delete(firstKey);
+          }
         }
         cache.set(key, value);
       },

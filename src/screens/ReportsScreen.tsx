@@ -16,12 +16,21 @@ import {
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
-import { VictoryPie, VictoryChart, VictoryLine, VictoryAxis, VictoryTheme } from 'victory-native';
+import {
+  VictoryPie,
+  VictoryChart,
+  VictoryLine,
+  VictoryAxis
+} from 'victory-native';
 
 // Internal imports
 import { theme, commonStyles, categoryColors } from '../styles/theme';
 import { dateUtils, currencyUtils, errorUtils } from '../utils';
-import { expenseRepository } from '../database/expenseRepository';
+import { apiAzureExpenseRepository } from '../database/apiAzureExpenseRepository';
+import { ErrorBoundary } from '../components/ErrorBoundary';
+import FallbackChart from '../components/FallbackChart';
+import ChartErrorFallback from '../components/ChartErrorFallback';
+import { SimpleChart } from '../components/SimpleChart';
 import { aiCategorizer } from '../services/aiCategorizer';
 import { Expense, CategoryBreakdown, ExpenseFilter, ExpenseCategory } from '../types';
 
@@ -65,45 +74,73 @@ const ReportsScreen: React.FC<ReportsScreenProps> = ({ navigation }) => {
    */
   const loadReportData = async (period: 'week' | 'month' | 'year' = reportData.period) => {
     try {
+      console.log('[ReportsScreen] Loading report data for period:', period);
       const dateRange = dateUtils.getDateRangeForPeriod(period);
+      console.log('[ReportsScreen] Date range:', dateRange);
       
       // Load total expenses for the period
-      const totalExpenses = await expenseRepository.getTotalExpenses(
+      const totalExpenses = await apiAzureExpenseRepository.getTotalExpensesByDateRange(
         dateRange.startDate,
         dateRange.endDate
       );
+      console.log('[ReportsScreen] Total expenses:', totalExpenses);
 
       // Load category breakdown
-      const breakdown = await expenseRepository.getCategoryBreakdown(
+      const breakdown = await apiAzureExpenseRepository.getExpenseStatisticsByCategory(
         dateRange.startDate,
         dateRange.endDate
       );
+      console.log('[ReportsScreen] Category breakdown:', breakdown);
 
       // Calculate percentages and add colors
-      const categoryBreakdown: CategoryBreakdown[] = breakdown.map(item => ({
-        category: item.category as ExpenseCategory,
-        amount: item.amount,
-        percentage: totalExpenses > 0 ? (item.amount / totalExpenses) * 100 : 0,
-        color: categoryColors[item.category as keyof typeof categoryColors] || categoryColors.miscellaneous,
-      }));
+      const categoryBreakdown: CategoryBreakdown[] = breakdown.map(item => {
+        const percentage = totalExpenses > 0 ? (item.total / totalExpenses) * 100 : 0;
+        const color = categoryColors[item.category as keyof typeof categoryColors] || categoryColors.miscellaneous;
+        
+        console.log(`[ReportsScreen] Category: ${item.category}, Amount: ${item.total}, Percentage: ${percentage}%, Color: ${color}`);
+        
+        return {
+          category: item.category as ExpenseCategory,
+          amount: item.total, // Use 'total' instead of 'amount'
+          percentage,
+          color,
+        };
+      });
+      console.log('[ReportsScreen] Processed category breakdown:', categoryBreakdown);
 
       // Load recent expenses for the period
-      const recentExpensesResult = await expenseRepository.getExpenses(
-        { period, startDate: dateRange.startDate, endDate: dateRange.endDate },
-        10
+      const recentExpenses = await apiAzureExpenseRepository.getExpensesByDateRange(
+        dateRange.startDate,
+        dateRange.endDate
       );
+      console.log('[ReportsScreen] Recent expenses:', recentExpenses);
 
       // Load monthly trends if period is year
       let monthlyTrends: Array<{ month: string; amount: number }> = [];
       if (period === 'year') {
-        const currentYear = new Date().getFullYear();
-        monthlyTrends = await expenseRepository.getMonthlyTrends(currentYear);
+        // For now, we'll create a simple monthly breakdown for the year
+        const yearStart = dateUtils.getYearStart();
+        const yearEnd = dateUtils.getYearEnd();
+        const yearExpenses = await apiAzureExpenseRepository.getExpensesByDateRange(yearStart, yearEnd);
+        
+        // Group by month
+        const monthlyMap = new Map<string, number>();
+        yearExpenses.forEach(expense => {
+          const month = dateUtils.formatMonthYear(expense.date);
+          monthlyMap.set(month, (monthlyMap.get(month) || 0) + expense.amount);
+        });
+        
+        monthlyTrends = Array.from(monthlyMap.entries()).map(([month, amount]) => ({
+          month,
+          amount
+        }));
+        console.log('[ReportsScreen] Monthly trends:', monthlyTrends);
       }
 
       setReportData({
         totalExpenses,
         categoryBreakdown,
-        recentExpenses: recentExpensesResult.expenses,
+        recentExpenses: recentExpenses.slice(0, 10), // Take only first 10
         monthlyTrends,
         period,
         dateRange,
@@ -246,53 +283,53 @@ const ReportsScreen: React.FC<ReportsScreenProps> = ({ navigation }) => {
       );
     }
 
-    // Prepare data for pie chart (limit to top 5 categories)
+    // Prepare data for chart
     const topCategories = reportData.categoryBreakdown.slice(0, 5);
-    const pieData = topCategories.map(item => ({
-      x: aiCategorizer.getCategoryDisplayName(item.category),
-      y: item.percentage,
-      fill: item.color,
+    
+    // Validate chart data
+    const validCategories = topCategories.filter(item => 
+      item && 
+      typeof item.amount === 'number' && 
+      !isNaN(item.amount) && 
+      item.amount >= 0 &&
+      typeof item.percentage === 'number' && 
+      !isNaN(item.percentage) && 
+      item.percentage >= 0 &&
+      item.category &&
+      item.color
+    );
+
+    console.log('[ReportsScreen] Valid categories for chart:', validCategories.length, 'out of', topCategories.length);
+    
+    if (validCategories.length === 0) {
+      return (
+        <View style={[commonStyles.card, styles.chartCard]}>
+          <Text style={styles.sectionTitle}>Category Breakdown</Text>
+          <View style={styles.emptyChart}>
+            <MaterialIcons name="error" size={64} color={theme.colors.error} />
+            <Text style={styles.emptyChartText}>Invalid chart data</Text>
+          </View>
+        </View>
+      );
+    }
+    
+    // Use SimpleChart as primary option (more reliable)
+    const simpleChartData = validCategories.map(item => ({
+      category: aiCategorizer.getCategoryDisplayName(item.category),
+      amount: item.amount,
+      percentage: item.percentage,
+      color: item.color,
     }));
+
+    console.log('[ReportsScreen] Chart data:', simpleChartData);
 
     return (
       <View style={[commonStyles.card, styles.chartCard]}>
-        <Text style={styles.sectionTitle}>Category Breakdown</Text>
-        
-        <View style={styles.chartContainer}>
-          <VictoryPie
-            data={pieData}
-            width={chartWidth}
-            height={200}
-            innerRadius={60}
-            colorScale={topCategories.map(item => item.color)}
-            labelStyle={{
-              fontSize: 12,
-              fontWeight: '500',
-              fill: theme.colors.text,
-            }}
-            labelRadius={({ innerRadius }: { innerRadius: number }) => innerRadius + 30}
-          />
-        </View>
-
-        {/* Category Legend */}
-        <View style={styles.legendContainer}>
-          {topCategories.map((item, index) => (
-            <View key={index} style={styles.legendItem}>
-              <View style={[styles.legendDot, { backgroundColor: item.color }]} />
-              <Text style={styles.legendLabel}>
-                {aiCategorizer.getCategoryDisplayName(item.category)}
-              </Text>
-              <Text style={styles.legendValue}>
-                {currencyUtils.formatCurrency(item.amount)}
-              </Text>
-            </View>
-          ))}
-          {reportData.categoryBreakdown.length > 5 && (
-            <Text style={styles.moreCategories}>
-              +{reportData.categoryBreakdown.length - 5} more categories
-            </Text>
-          )}
-        </View>
+        <SimpleChart 
+          data={simpleChartData}
+          title="Category Breakdown"
+          height={240}
+        />
       </View>
     );
   };
@@ -310,30 +347,38 @@ const ReportsScreen: React.FC<ReportsScreenProps> = ({ navigation }) => {
       y: item.amount,
     }));
 
+    // Create simple trend visualization
+    const maxAmount = Math.max(...reportData.monthlyTrends.map(item => item.amount));
+    const simpleTrendData = reportData.monthlyTrends.map(item => ({
+      month: item.month.substring(0, 3), // Shortened month names
+      amount: item.amount,
+      percentage: maxAmount > 0 ? (item.amount / maxAmount) * 100 : 0,
+    }));
+
     return (
       <View style={[commonStyles.card, styles.chartCard]}>
         <Text style={styles.sectionTitle}>Monthly Trends</Text>
         
-        <VictoryChart
-          theme={VictoryTheme.material}
-          width={chartWidth}
-          height={200}
-          padding={{ left: 80, top: 20, right: 20, bottom: 60 }}
-        >
-          <VictoryLine
-            data={chartData}
-            style={{
-              data: { stroke: theme.colors.primary, strokeWidth: 3 },
-            }}
-          />
-          <VictoryAxis dependentAxis tickFormat={(t: number) => `$${t}`} />
-          <VictoryAxis
-            fixLabelOverlap
-            style={{
-              tickLabels: { angle: -45, fontSize: 10 },
-            }}
-          />
-        </VictoryChart>
+        {/* Simple bar chart for monthly trends */}
+        <View style={styles.trendContainer}>
+          {simpleTrendData.map((item, index) => (
+            <View key={index} style={styles.trendBarContainer}>
+              <Text style={styles.trendMonth}>{item.month}</Text>
+              <View style={styles.trendBarBackground}>
+                <View 
+                  style={[
+                    styles.trendBar, 
+                    { 
+                      height: `${Math.max(item.percentage, 5)}%`,
+                      backgroundColor: theme.colors.primary 
+                    }
+                  ]} 
+                />
+              </View>
+              <Text style={styles.trendAmount}>₹{item.amount.toFixed(0)}</Text>
+            </View>
+          ))}
+        </View>
       </View>
     );
   };
@@ -407,19 +452,23 @@ const ReportsScreen: React.FC<ReportsScreenProps> = ({ navigation }) => {
   }
 
   return (
-    <ScrollView
-      style={commonStyles.container}
-      contentContainerStyle={commonStyles.screenPadding}
-      refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
-      }
+    <ErrorBoundary
+      fallback={ChartErrorFallback}
     >
-      {renderPeriodSelector()}
-      {renderSummaryStats()}
-      {renderCategoryChart()}
-      {renderTrendsChart()}
-      {renderRecentTransactions()}
-    </ScrollView>
+      <ScrollView
+        style={commonStyles.container}
+        contentContainerStyle={commonStyles.screenPadding}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
+        }
+      >
+        {renderPeriodSelector()}
+        {renderSummaryStats()}
+        {renderCategoryChart()}
+        {renderTrendsChart()}
+        {renderRecentTransactions()}
+      </ScrollView>
+    </ErrorBoundary>
   );
 };
 
@@ -627,6 +676,70 @@ const styles = StyleSheet.create({
   transactionDate: {
     fontSize: theme.typography.fontSize.sm,
     color: theme.colors.placeholder,
+  },
+  fallbackContainer: {
+    padding: theme.spacing.sm,
+    alignItems: 'center',
+  },
+  fallbackText: {
+    fontSize: theme.typography.fontSize.sm,
+    color: theme.colors.placeholder,
+  },
+  victoryContainer: {
+    marginTop: theme.spacing.md,
+    alignItems: 'center',
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.background,
+    paddingTop: theme.spacing.md,
+  },
+  chartToggleText: {
+    fontSize: theme.typography.fontSize.sm,
+    color: theme.colors.textSecondary,
+    marginBottom: theme.spacing.sm,
+  },
+  errorText: {
+    fontSize: theme.typography.fontSize.sm,
+    color: theme.colors.error,
+    textAlign: 'center',
+    padding: theme.spacing.md,
+  },
+  trendContainer: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    alignItems: 'flex-end',
+    height: 150,
+    marginVertical: theme.spacing.md,
+    paddingHorizontal: theme.spacing.sm,
+  },
+  trendBarContainer: {
+    alignItems: 'center',
+    flex: 1,
+    maxWidth: 60,
+  },
+  trendMonth: {
+    fontSize: theme.typography.fontSize.xs,
+    color: theme.colors.textSecondary,
+    marginBottom: theme.spacing.xs,
+    textAlign: 'center',
+  },
+  trendBarBackground: {
+    width: 20,
+    height: 100,
+    backgroundColor: theme.colors.background,
+    borderRadius: 2,
+    justifyContent: 'flex-end',
+    overflow: 'hidden',
+  },
+  trendBar: {
+    width: '100%',
+    borderRadius: 2,
+    minHeight: 5,
+  },
+  trendAmount: {
+    fontSize: theme.typography.fontSize.xs,
+    color: theme.colors.text,
+    marginTop: theme.spacing.xs,
+    textAlign: 'center',
   },
 });
 

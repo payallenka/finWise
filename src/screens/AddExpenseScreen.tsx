@@ -21,7 +21,7 @@ import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 // Internal imports
 import { theme, commonStyles, categoryColors } from '../styles/theme';
 import { dateUtils, currencyUtils, validationUtils, errorUtils } from '../utils';
-import { expenseRepository } from '../database/expenseRepository';
+import { apiAzureExpenseRepository } from '../database/apiAzureExpenseRepository';
 import { aiCategorizer } from '../services/aiCategorizer';
 import { Expense, ExpenseCategory, PaymentMethod } from '../types';
 
@@ -169,7 +169,7 @@ const AddExpenseScreen: React.FC<AddExpenseScreenProps> = ({ navigation }) => {
         paymentMethod: formData.paymentMethod,
       };
 
-      const createdExpense = await expenseRepository.createExpense(expense);
+      const createdExpense = await apiAzureExpenseRepository.createExpense(expense);
       
       console.log('[AddExpenseScreen] Expense created:', createdExpense);
 

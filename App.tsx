@@ -11,6 +11,7 @@ import AppNavigation from './src/navigation/AppNavigation';
 import { theme } from './src/styles/theme';
 import { databaseManager } from './src/database';
 import { errorUtils } from './src/utils';
+import { ErrorBoundary } from './src/components/ErrorBoundary';
 
 const App: React.FC = () => {
   const [isAppReady, setIsAppReady] = useState(false);
@@ -31,7 +32,7 @@ const App: React.FC = () => {
       console.log('[App] Starting app initialization...');
 
       // Initialize database
-      await databaseManager.initializeDatabase();
+      await databaseManager.initialize();
       console.log('[App] Database initialized successfully');
 
       // Any other initialization tasks would go here
@@ -123,7 +124,9 @@ const App: React.FC = () => {
         backgroundColor={theme.colors.surface}
         translucent={false}
       />
-      <AppNavigation />
+      <ErrorBoundary>
+        <AppNavigation />
+      </ErrorBoundary>
     </SafeAreaProvider>
   );
 };

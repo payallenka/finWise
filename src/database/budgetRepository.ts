@@ -12,7 +12,7 @@ export class BudgetRepository {
    */
   async createBudget(budget: Omit<Budget, 'id' | 'createdAt' | 'updatedAt'>): Promise<Budget> {
     try {
-      const db = databaseManager.getDatabase();
+      const db = await databaseManager.getDatabase();
       
       // Check if budget already exists for the same category and date range
       const existingBudget = await this.getBudgetByCategoryAndDateRange(
@@ -53,7 +53,7 @@ export class BudgetRepository {
    */
   async getBudgetById(id: number): Promise<Budget | null> {
     try {
-      const db = databaseManager.getDatabase();
+      const db = await databaseManager.getDatabase();
       
       const result = await db.executeSql(
         'SELECT * FROM budgets WHERE id = ?',
@@ -81,7 +81,7 @@ export class BudgetRepository {
     endDate: string
   ): Promise<Budget | null> {
     try {
-      const db = databaseManager.getDatabase();
+      const db = await databaseManager.getDatabase();
       
       const result = await db.executeSql(
         'SELECT * FROM budgets WHERE category = ? AND startDate = ? AND endDate = ?',
@@ -105,7 +105,7 @@ export class BudgetRepository {
    */
   async updateBudget(id: number, updates: Partial<Budget>): Promise<Budget> {
     try {
-      const db = databaseManager.getDatabase();
+      const db = await databaseManager.getDatabase();
       
       const setClause = Object.keys(updates)
         .filter(key => key !== 'id' && key !== 'createdAt' && key !== 'updatedAt')
@@ -140,7 +140,7 @@ export class BudgetRepository {
    */
   async deleteBudget(id: number): Promise<void> {
     try {
-      const db = databaseManager.getDatabase();
+      const db = await databaseManager.getDatabase();
       
       await db.executeSql('DELETE FROM budgets WHERE id = ?', [id]);
       
@@ -156,7 +156,7 @@ export class BudgetRepository {
    */
   async getBudgets(): Promise<Budget[]> {
     try {
-      const db = databaseManager.getDatabase();
+      const db = await databaseManager.getDatabase();
       
       const result = await db.executeSql(
         'SELECT * FROM budgets ORDER BY startDate DESC, category',
@@ -180,7 +180,7 @@ export class BudgetRepository {
    */
   async getActiveBudgets(currentDate: string): Promise<Budget[]> {
     try {
-      const db = databaseManager.getDatabase();
+      const db = await databaseManager.getDatabase();
       
       const result = await db.executeSql(
         'SELECT * FROM budgets WHERE ? >= startDate AND ? <= endDate ORDER BY category',
@@ -241,20 +241,28 @@ export class BudgetRepository {
    */
   async getAllBudgetProgress(currentDate: string): Promise<BudgetProgress[]> {
     try {
+      console.log('[BudgetRepository] Fetching active budgets for date:', currentDate);
       const activeBudgets = await this.getActiveBudgets(currentDate);
+      console.log('[BudgetRepository] Active budgets fetched:', activeBudgets);
+
       const progressList: BudgetProgress[] = [];
 
       for (const budget of activeBudgets) {
-        const progress = await this.getBudgetProgress(budget.id!);
-        if (progress) {
-          progressList.push(progress);
+        try {
+          const progress = await this.getBudgetProgress(budget.id!);
+          if (progress) {
+            progressList.push(progress);
+          }
+        } catch (progressError) {
+          console.error(`[BudgetRepository] Error calculating progress for budget ID ${budget.id}:`, progressError);
         }
       }
 
+      console.log('[BudgetRepository] Budget progress list:', progressList);
       return progressList.sort((a, b) => b.percentage - a.percentage);
-    } catch (error) {
+    } catch (error: any) {
       console.error('[BudgetRepository] Error getting all budget progress:', error);
-      throw error;
+      throw new Error(`Failed to fetch budget progress: ${error.message}`);
     }
   }
 
@@ -263,7 +271,7 @@ export class BudgetRepository {
    */
   async getBudgetsByCategory(category: string): Promise<Budget[]> {
     try {
-      const db = databaseManager.getDatabase();
+      const db = await databaseManager.getDatabase();
       
       const result = await db.executeSql(
         'SELECT * FROM budgets WHERE category = ? ORDER BY startDate DESC',
@@ -287,7 +295,7 @@ export class BudgetRepository {
    */
   async getBudgetsForPeriod(startDate: string, endDate: string): Promise<Budget[]> {
     try {
-      const db = databaseManager.getDatabase();
+      const db = await databaseManager.getDatabase();
       
       const result = await db.executeSql(
         `SELECT * FROM budgets 
@@ -315,7 +323,7 @@ export class BudgetRepository {
    */
   async deleteAllBudgets(): Promise<void> {
     try {
-      const db = databaseManager.getDatabase();
+      const db = await databaseManager.getDatabase();
       
       await db.executeSql('DELETE FROM budgets');
       

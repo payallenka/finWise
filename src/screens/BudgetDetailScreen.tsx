@@ -18,8 +18,8 @@ import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 // Internal imports
 import { theme, commonStyles, categoryColors } from '../styles/theme';
 import { dateUtils, currencyUtils, errorUtils } from '../utils';
-import { budgetRepository } from '../database/budgetRepository';
-import { expenseRepository } from '../database/expenseRepository';
+import { apiAzureBudgetRepository } from '../database/apiAzureBudgetRepository';
+import { apiAzureExpenseRepository } from '../database/apiAzureExpenseRepository';
 import { aiCategorizer } from '../services/aiCategorizer';
 import { Budget, BudgetProgress, Expense } from '../types';
 
@@ -48,7 +48,7 @@ const BudgetDetailScreen: React.FC<BudgetDetailScreenProps> = ({ navigation, rou
       setIsLoading(true);
       
       // Load budget progress
-      const progress = await budgetRepository.getBudgetProgress(budgetId);
+      const progress = await apiAzureBudgetRepository.getBudgetProgress(budgetId);
       
       if (!progress) {
         Alert.alert('Error', 'Budget not found.', [
@@ -60,7 +60,7 @@ const BudgetDetailScreen: React.FC<BudgetDetailScreenProps> = ({ navigation, rou
       setBudgetProgress(progress);
 
       // Load related expenses
-      const expenses = await expenseRepository.getExpensesByDateRange(
+      const expenses = await apiAzureExpenseRepository.getExpensesByDateRange(
         progress.budget.startDate,
         progress.budget.endDate
       );
@@ -108,7 +108,7 @@ const BudgetDetailScreen: React.FC<BudgetDetailScreenProps> = ({ navigation, rou
 
     try {
       setIsDeleting(true);
-      await budgetRepository.deleteBudget(budgetProgress.budget.id!);
+      await apiAzureBudgetRepository.deleteBudget(budgetProgress.budget.id!);
       
       Alert.alert('Success', 'Budget deleted successfully!', [
         { text: 'OK', onPress: () => navigation.goBack() },

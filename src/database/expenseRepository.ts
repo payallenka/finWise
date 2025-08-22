@@ -11,7 +11,7 @@ export class ExpenseRepository {
    */
   async createExpense(expense: Omit<Expense, 'id' | 'createdAt' | 'updatedAt'>): Promise<Expense> {
     try {
-      const db = databaseManager.getDatabase();
+      const db = await databaseManager.getDatabase();
       
       const result = await db.executeSql(
         `INSERT INTO expenses (amount, description, date, category, paymentMethod) 
@@ -41,7 +41,7 @@ export class ExpenseRepository {
    */
   async getExpenseById(id: number): Promise<Expense | null> {
     try {
-      const db = databaseManager.getDatabase();
+      const db = await databaseManager.getDatabase();
       
       const result = await db.executeSql(
         'SELECT * FROM expenses WHERE id = ?',
@@ -65,7 +65,7 @@ export class ExpenseRepository {
    */
   async updateExpense(id: number, updates: Partial<Expense>): Promise<Expense> {
     try {
-      const db = databaseManager.getDatabase();
+      const db = await databaseManager.getDatabase();
       
       const setClause = Object.keys(updates)
         .filter(key => key !== 'id' && key !== 'createdAt' && key !== 'updatedAt')
@@ -100,7 +100,7 @@ export class ExpenseRepository {
    */
   async deleteExpense(id: number): Promise<void> {
     try {
-      const db = databaseManager.getDatabase();
+      const db = await databaseManager.getDatabase();
       
       await db.executeSql('DELETE FROM expenses WHERE id = ?', [id]);
       
@@ -121,7 +121,7 @@ export class ExpenseRepository {
   ): Promise<{ expenses: Expense[]; total: number }> {
     const { period, startDate, endDate, category } = filter;
     try {
-      const db = databaseManager.getDatabase();
+      const db = await databaseManager.getDatabase();
       
       let whereClauses: string[] = [];
       const params: any[] = [];
@@ -215,7 +215,7 @@ export class ExpenseRepository {
    */
   async getCategoryBreakdown(startDate: string, endDate: string): Promise<Array<{category: string, amount: number}>> {
     try {
-      const db = databaseManager.getDatabase();
+      const db = await databaseManager.getDatabase();
       
       const result = await db.executeSql(
         `SELECT category, SUM(amount) as amount
@@ -247,7 +247,7 @@ export class ExpenseRepository {
    */
   async getTotalExpenses(startDate: string, endDate: string, category?: string): Promise<number> {
     try {
-      const db = databaseManager.getDatabase();
+      const db = await databaseManager.getDatabase();
       
       let query = `SELECT SUM(amount) as total FROM expenses WHERE date >= ? AND date <= ?`;
       const params: any[] = [startDate, endDate];
@@ -271,7 +271,7 @@ export class ExpenseRepository {
    */
   async getMonthlyTrends(year: number): Promise<Array<{month: string, amount: number}>> {
     try {
-      const db = databaseManager.getDatabase();
+      const db = await databaseManager.getDatabase();
       
       const result = await db.executeSql(
         `SELECT 
@@ -305,7 +305,7 @@ export class ExpenseRepository {
    */
   async deleteAllExpenses(): Promise<void> {
     try {
-      const db = databaseManager.getDatabase();
+      const db = await databaseManager.getDatabase();
       
       await db.executeSql('DELETE FROM expenses');
       

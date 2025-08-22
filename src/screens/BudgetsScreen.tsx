@@ -22,7 +22,8 @@ import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 // Internal imports
 import { theme, commonStyles, categoryColors } from '../styles/theme';
 import { dateUtils, currencyUtils, validationUtils, errorUtils } from '../utils';
-import { budgetRepository } from '../database/budgetRepository';
+import { apiAzureBudgetRepository } from '../database/apiAzureBudgetRepository';
+import { databaseManager } from '../database';
 import { aiCategorizer } from '../services/aiCategorizer';
 import { Budget, BudgetProgress, ExpenseCategory } from '../types';
 
@@ -61,8 +62,13 @@ const BudgetsScreen: React.FC<BudgetsScreenProps> = ({ navigation }) => {
    */
   const loadBudgetProgress = async () => {
     try {
+      console.log('[BudgetsScreen] Loading budget progress...');
       const today = dateUtils.getTodayString();
-      const progress = await budgetRepository.getAllBudgetProgress(today);
+      console.log('[BudgetsScreen] Today:', today);
+      
+      const progress = await apiAzureBudgetRepository.getAllBudgetProgress(today);
+      console.log('[BudgetsScreen] Loaded budget progress:', progress);
+      
       setBudgetProgress(progress);
     } catch (error) {
       console.error('[BudgetsScreen] Error loading budget progress:', error);
@@ -95,10 +101,12 @@ const BudgetsScreen: React.FC<BudgetsScreenProps> = ({ navigation }) => {
    * Validate budget form
    */
   const validateBudgetForm = (): boolean => {
+    console.log('[BudgetsScreen] Starting form validation...');
     const errors: { [key: string]: string } = {};
 
     // Validate amount
     const amount = parseFloat(formData.amount);
+    console.log('[BudgetsScreen] Validating amount:', formData.amount, 'parsed:', amount);
     if (!formData.amount.trim()) {
       errors.amount = 'Budget amount is required';
     } else if (isNaN(amount) || amount <= 0) {
@@ -108,6 +116,7 @@ const BudgetsScreen: React.FC<BudgetsScreenProps> = ({ navigation }) => {
     }
 
     // Validate category
+    console.log('[BudgetsScreen] Validating category:', formData.category);
     if (!validationUtils.validateCategory(formData.category)) {
       errors.category = 'Please select a valid category';
     }
@@ -115,12 +124,15 @@ const BudgetsScreen: React.FC<BudgetsScreenProps> = ({ navigation }) => {
     // Validate dates
     const startDate = dateUtils.formatDateToString(formData.startDate);
     const endDate = dateUtils.formatDateToString(formData.endDate);
+    console.log('[BudgetsScreen] Validating dates:', startDate, 'to', endDate);
     
     if (!validationUtils.validateDateRange(startDate, endDate)) {
       errors.dates = 'End date must be after start date';
     }
 
     // Check if budget already exists for this category and date range
+    console.log('[BudgetsScreen] Checking for existing budgets...');
+    console.log('[BudgetsScreen] Current budgets:', budgetProgress.length);
     const existingBudget = budgetProgress.find(bp => 
       bp.budget.category === formData.category &&
       bp.budget.startDate <= endDate &&
@@ -128,9 +140,11 @@ const BudgetsScreen: React.FC<BudgetsScreenProps> = ({ navigation }) => {
     );
 
     if (existingBudget) {
+      console.log('[BudgetsScreen] Found conflicting budget:', existingBudget.budget);
       errors.category = 'Budget already exists for this category and date range';
     }
 
+    console.log('[BudgetsScreen] Validation errors:', errors);
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
   };
@@ -139,12 +153,28 @@ const BudgetsScreen: React.FC<BudgetsScreenProps> = ({ navigation }) => {
    * Handle budget creation
    */
   const handleCreateBudget = async () => {
+    console.log('[BudgetsScreen] Starting budget creation...');
+    console.log('[BudgetsScreen] Form data:', formData);
+    
     if (!validateBudgetForm()) {
+      console.log('[BudgetsScreen] Form validation failed');
+      console.log('[BudgetsScreen] Form errors:', formErrors);
       return;
     }
 
     try {
       setIsSubmitting(true);
+      console.log('[BudgetsScreen] Creating budget...');
+      
+      // Verify database connection first
+      try {
+        console.log('[BudgetsScreen] Verifying database connection...');
+        await databaseManager.getDatabase();
+        console.log('[BudgetsScreen] Database connection verified');
+      } catch (dbError) {
+        console.error('[BudgetsScreen] Database connection failed:', dbError);
+        throw new Error(`Database Error: Could not connect to the database - ${(dbError as Error).message}`);
+      }
 
       const budget: Omit<Budget, 'id' | 'createdAt' | 'updatedAt'> = {
         category: formData.category,
@@ -153,8 +183,19 @@ const BudgetsScreen: React.FC<BudgetsScreenProps> = ({ navigation }) => {
         endDate: dateUtils.formatDateToString(formData.endDate),
       };
 
-      await budgetRepository.createBudget(budget);
+      console.log('[BudgetsScreen] Budget object to create:', budget);
       
+      // Create the budget with timeout
+      const timeoutPromise = new Promise((_, reject) => {
+        setTimeout(() => reject(new Error('Budget creation timed out')), 5000);
+      });
+      
+      await Promise.race([
+        apiAzureBudgetRepository.createBudget(budget),
+        timeoutPromise
+      ]);
+      
+      console.log('[BudgetsScreen] Budget created successfully');
       Alert.alert('Success', 'Budget created successfully!');
       
       // Reset form and close modal
@@ -167,7 +208,46 @@ const BudgetsScreen: React.FC<BudgetsScreenProps> = ({ navigation }) => {
     } catch (error) {
       console.error('[BudgetsScreen] Error creating budget:', error);
       errorUtils.logError(error as Error, 'BudgetsScreen.handleCreateBudget');
-      Alert.alert('Error', 'Failed to create budget. Please try again.');
+      
+      // Show diagnostic option
+      Alert.alert(
+        'Budget Error',
+        `Failed to create budget: ${(error as Error).message}`,
+        [
+          {
+            text: 'Run Diagnostic',
+            onPress: async () => {
+              try {
+                // Import dynamically to avoid circular dependencies
+                const { default: DatabaseDiagnostic } = await import('../utils/DatabaseDiagnostic');
+                const result = await DatabaseDiagnostic.runDiagnostics();
+                if (result) {
+                  // Try again if diagnostic was successful
+                  Alert.alert('Diagnostic Complete', 
+                    'Database issues have been fixed. Would you like to try again?',
+                    [
+                      {
+                        text: 'Try Again',
+                        onPress: () => handleCreateBudget()
+                      },
+                      {
+                        text: 'Cancel',
+                        style: 'cancel'
+                      }
+                    ]
+                  );
+                }
+              } catch (diagError) {
+                console.error('[BudgetsScreen] Diagnostic error:', diagError);
+              }
+            }
+          },
+          {
+            text: 'OK',
+            style: 'cancel'
+          }
+        ]
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -188,7 +268,7 @@ const BudgetsScreen: React.FC<BudgetsScreenProps> = ({ navigation }) => {
           onPress: async () => {
             try {
               if (budgetProgress.budget.id) {
-                await budgetRepository.deleteBudget(budgetProgress.budget.id);
+                await apiAzureBudgetRepository.deleteBudget(budgetProgress.budget.id);
                 loadBudgetProgress();
                 Alert.alert('Success', 'Budget deleted successfully!');
               }
