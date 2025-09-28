@@ -426,6 +426,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
         <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
       }
     >
+      <NetworkTester />
       {renderStatsCard()}
       {renderRecentExpenses()}
       {renderBudgetProgress()}
