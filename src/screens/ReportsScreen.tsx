@@ -2,7 +2,7 @@
  * Reports Screen - View expense reports and analytics with charts
  */
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import {
   View,
   Text,
@@ -14,7 +14,7 @@ import {
   Dimensions,
   FlatList,
 } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
+// import { useFocusEffect } from '@react-navigation/native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import {
   VictoryPie,
@@ -30,7 +30,7 @@ import { apiAzureExpenseRepository } from '../database/apiAzureExpenseRepository
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import FallbackChart from '../components/FallbackChart';
 import ChartErrorFallback from '../components/ChartErrorFallback';
-import { SimpleChart } from '../components/SimpleChart';
+// import { SimpleChart } from '../components/SimpleChart';
 import { aiCategorizer } from '../services/aiCategorizer';
 import { Expense, CategoryBreakdown, ExpenseFilter, ExpenseCategory } from '../types';
 
@@ -173,13 +173,12 @@ const ReportsScreen: React.FC<ReportsScreenProps> = ({ navigation }) => {
   }, [reportData.period]);
 
   /**
-   * Load data when screen focuses
+   * Load data on mount
    */
-  useFocusEffect(
-    useCallback(() => {
-      loadReportData();
-    }, [])
-  );
+  useEffect(() => {
+    loadReportData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /**
    * Navigate to expense detail
@@ -249,7 +248,7 @@ const ReportsScreen: React.FC<ReportsScreenProps> = ({ navigation }) => {
             </Text>
           </View>
         </View>
-        {topCategory && (
+        {topCategory ? (
           <View style={styles.topCategoryContainer}>
             <Text style={styles.summaryLabel}>Top Category</Text>
             <View style={styles.topCategoryItem}>
@@ -262,6 +261,8 @@ const ReportsScreen: React.FC<ReportsScreenProps> = ({ navigation }) => {
               </Text>
             </View>
           </View>
+        ) : (
+          <Text style={styles.summaryLabel}>No category data available.</Text>
         )}
       </View>
     );
@@ -285,8 +286,6 @@ const ReportsScreen: React.FC<ReportsScreenProps> = ({ navigation }) => {
 
     // Prepare data for chart
     const topCategories = reportData.categoryBreakdown.slice(0, 5);
-    
-    // Validate chart data
     const validCategories = topCategories.filter(item => 
       item && 
       typeof item.amount === 'number' && 
@@ -299,37 +298,26 @@ const ReportsScreen: React.FC<ReportsScreenProps> = ({ navigation }) => {
       item.color
     );
 
-    console.log('[ReportsScreen] Valid categories for chart:', validCategories.length, 'out of', topCategories.length);
-    
     if (validCategories.length === 0) {
       return (
         <View style={[commonStyles.card, styles.chartCard]}>
           <Text style={styles.sectionTitle}>Category Breakdown</Text>
-          <View style={styles.emptyChart}>
-            <MaterialIcons name="error" size={64} color={theme.colors.error} />
-            <Text style={styles.emptyChartText}>Invalid chart data</Text>
-          </View>
+          <Text style={styles.emptyChartText}>No valid category data to display.</Text>
         </View>
       );
     }
-    
-    // Use SimpleChart as primary option (more reliable)
-    const simpleChartData = validCategories.map(item => ({
-      category: aiCategorizer.getCategoryDisplayName(item.category),
-      amount: item.amount,
-      percentage: item.percentage,
-      color: item.color,
-    }));
 
-    console.log('[ReportsScreen] Chart data:', simpleChartData);
-
+    // Optionally, render a simple summary instead of a chart
     return (
       <View style={[commonStyles.card, styles.chartCard]}>
-        <SimpleChart 
-          data={simpleChartData}
-          title="Category Breakdown"
-          height={240}
-        />
+        <Text style={styles.sectionTitle}>Category Breakdown</Text>
+        {validCategories.map((item, idx) => (
+          <View key={idx} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
+            <View style={[styles.categoryDot, { backgroundColor: item.color }]} />
+            <Text style={{ flex: 1 }}>{aiCategorizer.getCategoryDisplayName(item.category)}</Text>
+            <Text>{currencyUtils.formatCurrency(item.amount)} ({Math.round(item.percentage)}%)</Text>
+          </View>
+        ))}
       </View>
     );
   };
@@ -694,7 +682,7 @@ const styles = StyleSheet.create({
   },
   chartToggleText: {
     fontSize: theme.typography.fontSize.sm,
-    color: theme.colors.textSecondary,
+    color: theme.colors.secondary,
     marginBottom: theme.spacing.sm,
   },
   errorText: {
@@ -718,7 +706,7 @@ const styles = StyleSheet.create({
   },
   trendMonth: {
     fontSize: theme.typography.fontSize.xs,
-    color: theme.colors.textSecondary,
+    color: theme.colors.secondary,
     marginBottom: theme.spacing.xs,
     textAlign: 'center',
   },

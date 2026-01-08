@@ -1,31 +1,20 @@
+// Gemini API Key
+export const GEMINI_API_KEY = process.env.GEMINI_API_KEY || 'AIzaSyC6KWZu8OEaV2vZteFUVhLgTJ-I4CKSPFY';
 /**
  * Environment Configuration for API endpoints
  * Modify this file based on your testing environment
  */
 
+
 export const ENV_CONFIG = {
-  // Backend API URLs for different environments
   API_URLS: {
-    // Use your actual IP address for Android Emulator since 10.0.2.2 doesn't work
-    ANDROID_EMULATOR: 'http://192.168.0.167:3000/api',
-    
-    // Use this for iOS Simulator  
+    ANDROID_EMULATOR: 'http://172.16.31.183:3000/api',
     IOS_SIMULATOR: 'http://localhost:3000/api',
-    
-    // Use this for physical device on same network
-    PHYSICAL_DEVICE: 'http://192.168.0.167:3000/api',
-    
-    // Backup option - localhost for testing
+    PHYSICAL_DEVICE: 'http://172.16.31.183:3000/api',
     LOCALHOST: 'http://localhost:3000/api',
-    
-    // Use this for production
     PRODUCTION: 'https://your-production-api.com/api'
   },
-  
-  // Current environment - CHANGE THIS BASED ON YOUR TESTING SETUP
-  CURRENT_ENV: 'ANDROID_EMULATOR', // Options: 'ANDROID_EMULATOR', 'IOS_SIMULATOR', 'PHYSICAL_DEVICE', 'PRODUCTION'
-  
-  // Debug settings
+  CURRENT_ENV: 'PHYSICAL_DEVICE',
   ENABLE_API_LOGGING: true,
   ENABLE_NETWORK_TIMEOUT: false
 };

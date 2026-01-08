@@ -15,6 +15,7 @@ export interface Expense {
 
 export interface Budget {
   id?: number;
+  name: string;
   category: ExpenseCategory;
   amount: number;
   startDate: string;

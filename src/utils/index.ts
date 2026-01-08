@@ -179,12 +179,14 @@ export class CurrencyUtils {
    * Format amount as currency
    */
   static formatCurrency(amount: number, currency = 'USD'): string {
-    return new Intl.NumberFormat('en-US', {
+    // Use INR and replace $ with ₹
+    const formatted = new Intl.NumberFormat('en-IN', {
       style: 'currency',
-      currency,
+      currency: 'INR',
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     }).format(amount);
+    return formatted.replace(/₹\s?/, '₹');
   }
 
   /**

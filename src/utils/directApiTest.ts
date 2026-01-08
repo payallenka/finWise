@@ -8,7 +8,7 @@ export const testDirectApiCalls = async () => {
   // Test 1: Health check (same as: curl -s http://localhost:3000/health)
   try {
     console.log('📊 Testing health endpoint...');
-    const healthResponse = await fetch('http://localhost:3000/health', {
+    const healthResponse = await fetch(require('../config/environment').getCurrentApiUrl().replace('/api', '/health'), {
       method: 'GET',
       headers: {
         'Accept': 'application/json',
@@ -25,7 +25,7 @@ export const testDirectApiCalls = async () => {
   // Test 2: Budget progress (same as: curl -s http://localhost:3000/api/budgets/progress)
   try {
     console.log('📋 Testing budget progress endpoint...');
-    const budgetResponse = await fetch('http://localhost:3000/api/budgets/progress', {
+    const budgetResponse = await fetch(require('../config/environment').getCurrentApiUrl() + '/budgets/progress', {
       method: 'GET',
       headers: {
         'Accept': 'application/json',
@@ -42,7 +42,7 @@ export const testDirectApiCalls = async () => {
   // Test 3: All budgets (same as: curl -s http://localhost:3000/api/budgets)
   try {
     console.log('💰 Testing all budgets endpoint...');
-    const allBudgetsResponse = await fetch('http://localhost:3000/api/budgets', {
+    const allBudgetsResponse = await fetch(require('../config/environment').getCurrentApiUrl() + '/budgets', {
       method: 'GET',
       headers: {
         'Accept': 'application/json',

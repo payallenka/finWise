@@ -36,16 +36,23 @@ router.get('/progress', async (req: Request, res: Response) => {
   try {
     const pool = await getConnection();
     const result = await pool.request()
-      .query(`
-        SELECT 
-          b.*,
-          ISNULL(SUM(e.amount), 0) as spent
-        FROM budgets b
-        LEFT JOIN expenses e ON e.category = b.category 
-          AND e.date BETWEEN b.startDate AND b.endDate
-        GROUP BY b.id, b.category, b.amount, b.startDate, b.endDate, b.createdAt, b.updatedAt
-        ORDER BY b.createdAt DESC
-      `);
+        .query(`
+          SELECT 
+            b.id,
+            b.name,
+            b.amount,
+            b.startDate,
+            b.endDate,
+            b.createdAt,
+            b.updatedAt,
+            b.category,
+            ISNULL(SUM(e.amount), 0) as spent
+          FROM budgets b
+          LEFT JOIN expenses e ON e.category = b.category 
+            AND e.date BETWEEN b.startDate AND b.endDate
+          GROUP BY b.id, b.name, b.amount, b.startDate, b.endDate, b.createdAt, b.updatedAt, b.category
+          ORDER BY b.createdAt DESC
+        `);
 
     const budgetProgress = result.recordset.map(budget => {
       const spent = parseFloat(budget.spent) || 0;
@@ -110,26 +117,27 @@ router.get('/:id', async (req: Request, res: Response) => {
  */
 router.post('/', async (req: Request, res: Response) => {
   try {
-    const { category, amount, startDate, endDate } = req.body;
+    const { name, category, amount, startDate, endDate } = req.body;
 
-    if (!category || !amount || !startDate || !endDate) {
+    if (!name || !category || !amount || !startDate || !endDate) {
       return res.status(400).json({
         success: false,
-        error: 'Missing required fields: category, amount, startDate, endDate'
+        error: 'Missing required fields: name, category, amount, startDate, endDate'
       });
     }
 
     const pool = await getConnection();
-    
+
     const result = await pool.request()
+      .input('name', sql.VarChar, name)
       .input('category', sql.VarChar, category)
       .input('amount', sql.Decimal(10, 2), amount)
       .input('startDate', sql.Date, startDate)
       .input('endDate', sql.Date, endDate)
       .query(`
-        INSERT INTO budgets (category, amount, startDate, endDate, createdAt, updatedAt) 
+        INSERT INTO budgets (name, category, amount, startDate, endDate, createdAt, updatedAt)
         OUTPUT INSERTED.*
-        VALUES (@category, @amount, @startDate, @endDate, GETDATE(), GETDATE())
+        VALUES (@name, @category, @amount, @startDate, @endDate, GETDATE(), GETDATE())
       `);
 
     res.status(201).json({
@@ -138,9 +146,12 @@ router.post('/', async (req: Request, res: Response) => {
     });
   } catch (error) {
     console.error('Error creating budget:', error);
+    if (error instanceof Error) {
+      console.error('Stack:', error.stack);
+    }
     res.status(500).json({
       success: false,
-      error: 'Failed to create budget'
+      error: error instanceof Error ? error.message : 'Failed to create budget'
     });
   }
 });

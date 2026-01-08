@@ -92,6 +92,7 @@ class ApiService {
     getById: (id: string) => this.request<any>(`/budgets/${id}`),
     
     create: (budget: {
+      name: string;
       category: string;
       amount: number;
       startDate: string;

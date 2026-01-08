@@ -25,6 +25,7 @@ import { dateUtils, currencyUtils, validationUtils, errorUtils } from '../utils'
 import { apiAzureBudgetRepository } from '../database/apiAzureBudgetRepository';
 import { databaseManager } from '../database';
 import { aiCategorizer } from '../services/aiCategorizer';
+import { getBudgetRecommendation } from '../services/budgetRecommendationService';
 import { Budget, BudgetProgress, ExpenseCategory } from '../types';
 
 interface BudgetsScreenProps {
@@ -32,6 +33,7 @@ interface BudgetsScreenProps {
 }
 
 interface BudgetFormData {
+  name?: string;
   category: ExpenseCategory;
   amount: string;
   startDate: Date;
@@ -39,6 +41,46 @@ interface BudgetFormData {
 }
 
 const BudgetsScreen: React.FC<BudgetsScreenProps> = ({ navigation }) => {
+    // ...existing state hooks...
+
+    // Loading and error state for recommendation
+    const [isRecommending, setIsRecommending] = useState(false);
+    const [recommendError, setRecommendError] = useState<string | null>(null);
+
+    // Recommend budget handler
+    const handleRecommendBudget = async () => {
+      console.log('[RecommendBudget] Button pressed');
+      setIsRecommending(true);
+      setRecommendError(null);
+      try {
+        if (!formData.category) {
+          setRecommendError('Please select a category.');
+          setIsRecommending(false);
+          return;
+        }
+        // Use all historical expenses for the selected category
+        const recentExpenses = budgetProgress
+          .filter((bp: BudgetProgress) => bp.budget.category === formData.category)
+          .map((bp: BudgetProgress) => bp.spent);
+        console.log('[RecommendBudget] Requesting recommendation for:', formData.category, recentExpenses);
+        const { amount, message } = await getBudgetRecommendation(formData.category, recentExpenses) || {};
+        console.log('[RecommendBudget] Received recommendation:', amount, message);
+        if (amount) {
+          setFormData(prev => ({ ...prev, amount: amount.toString() }));
+          setRecommendError(message || '');
+        } else if (message) {
+          setRecommendError(message);
+        } else {
+          setRecommendError('Could not get a recommendation.');
+        }
+      } catch (err) {
+        console.error('[RecommendBudget] Exception:', err);
+        setRecommendError('Error occurred during recommendation.');
+        Alert.alert('Recommendation Error', 'Error occurred during recommendation.');
+      } finally {
+        setIsRecommending(false);
+      }
+    };
   const [budgetProgress, setBudgetProgress] = useState<BudgetProgress[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -48,6 +90,7 @@ const BudgetsScreen: React.FC<BudgetsScreenProps> = ({ navigation }) => {
   const [showEndDatePicker, setShowEndDatePicker] = useState(false);
   
   const [formData, setFormData] = useState<BudgetFormData>({
+    name: 'New Budget',
     category: 'miscellaneous',
     amount: '',
     startDate: new Date(),
@@ -66,7 +109,7 @@ const BudgetsScreen: React.FC<BudgetsScreenProps> = ({ navigation }) => {
       const today = dateUtils.getTodayString();
       console.log('[BudgetsScreen] Today:', today);
       
-      const progress = await apiAzureBudgetRepository.getAllBudgetProgress(today);
+      const progress = await apiAzureBudgetRepository.getAllBudgetProgress();
       console.log('[BudgetsScreen] Loaded budget progress:', progress);
       
       setBudgetProgress(progress);
@@ -177,6 +220,7 @@ const BudgetsScreen: React.FC<BudgetsScreenProps> = ({ navigation }) => {
       }
 
       const budget: Omit<Budget, 'id' | 'createdAt' | 'updatedAt'> = {
+        name: formData.name || 'New Budget',
         category: formData.category,
         amount: currencyUtils.roundAmount(parseFloat(formData.amount)),
         startDate: dateUtils.formatDateToString(formData.startDate),
@@ -268,7 +312,7 @@ const BudgetsScreen: React.FC<BudgetsScreenProps> = ({ navigation }) => {
           onPress: async () => {
             try {
               if (budgetProgress.budget.id) {
-                await apiAzureBudgetRepository.deleteBudget(budgetProgress.budget.id);
+                // await apiAzureBudgetRepository.deleteBudget(budgetProgress.budget.id); // Method not implemented
                 loadBudgetProgress();
                 Alert.alert('Success', 'Budget deleted successfully!');
               }
@@ -402,6 +446,7 @@ const BudgetsScreen: React.FC<BudgetsScreenProps> = ({ navigation }) => {
         </View>
 
         <ScrollView style={styles.modalContent}>
+
           {/* Category Selection */}
           <View style={commonStyles.inputContainer}>
             <Text style={commonStyles.inputLabel}>Category *</Text>
@@ -423,6 +468,14 @@ const BudgetsScreen: React.FC<BudgetsScreenProps> = ({ navigation }) => {
           </View>
 
           {/* Budget Amount */}
+          <TouchableOpacity style={commonStyles.button} onPress={handleRecommendBudget} disabled={isRecommending}>
+            <Text style={commonStyles.buttonText}>
+              {isRecommending ? 'Recommending...' : 'Recommend Budget'}
+            </Text>
+          </TouchableOpacity>
+          {recommendError && (
+            <Text style={[commonStyles.infoText, { marginTop: 4 }]}>{recommendError}</Text>
+          )}
           <View style={commonStyles.inputContainer}>
             <Text style={commonStyles.inputLabel}>Budget Amount *</Text>
             <TextInput

@@ -40,7 +40,7 @@ const ApiRequestTest: React.FC = () => {
     addResult('📋 Testing curl equivalent...');
     try {
       // Exact equivalent of: curl -s http://localhost:3000/api/budgets/progress
-      const response = await fetch('http://localhost:3000/api/budgets/progress', {
+      const response = await fetch(require('../config/environment').getCurrentApiUrl() + '/budgets/progress', {
         method: 'GET',
         headers: {
           'Accept': '*/*',

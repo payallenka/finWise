@@ -77,6 +77,7 @@ export class ApiAzureBudgetRepository {
   async createBudget(budget: Omit<Budget, 'id' | 'createdAt' | 'updatedAt'>): Promise<Budget> {
     try {
       const newBudget = await apiService.budgets.create({
+        name: budget.name,
         category: budget.category,
         amount: budget.amount,
         startDate: budget.startDate,

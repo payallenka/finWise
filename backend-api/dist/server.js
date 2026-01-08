@@ -21,9 +21,23 @@ const app = (0, express_1.default)();
 const PORT = process.env.PORT || 3000;
 // Middleware
 app.use((0, helmet_1.default)());
-app.use((0, cors_1.default)());
+// Configure CORS for React Native development
+app.use((0, cors_1.default)({
+    origin: '*', // Allow all origins in development
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+    credentials: false // Set to false for development
+}));
 app.use((0, morgan_1.default)('combined'));
 app.use(express_1.default.json());
+// Debug middleware to log all requests
+app.use((req, res, next) => {
+    console.log(`📥 ${new Date().toISOString()} - ${req.method} ${req.url}`);
+    console.log(`📋 Headers:`, req.headers);
+    next();
+});
+// Handle preflight requests for all routes
+app.options('*', (0, cors_1.default)());
 // Routes
 app.use('/api/budgets', budgets_1.default);
 app.use('/api/expenses', expenses_1.default);
@@ -72,11 +86,13 @@ app.use((err, req, res, next) => {
         error: 'Internal server error'
     });
 });
-// Start server
-app.listen(PORT, () => {
+// Start server - Listen on all network interfaces for Android emulator access
+app.listen(Number(PORT), '0.0.0.0', () => {
     console.log(`🚀 PocketBudget API server is running on port ${PORT}`);
     console.log(`📊 Health check: http://localhost:${PORT}/health`);
     console.log(`📱 API endpoints: http://localhost:${PORT}/api`);
+    console.log(`🤖 Android Emulator: http://10.0.2.2:${PORT}/api`);
+    console.log(`📱 Network access: http://0.0.0.0:${PORT}/api`);
 });
 // Graceful shutdown
 process.on('SIGTERM', () => {

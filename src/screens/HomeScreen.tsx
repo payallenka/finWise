@@ -32,7 +32,7 @@ const testDirectConnection = async () => {
   try {
     // Test 1: Health check (exact curl equivalent)
     console.log('📊 Testing health endpoint...');
-    const healthResponse = await fetch('http://localhost:3000/health', {
+    const healthResponse = await fetch(require('../config/environment').getCurrentApiUrl().replace('/api', '/health'), {
       method: 'GET',
       headers: {
         'Accept': '*/*',
@@ -45,7 +45,7 @@ const testDirectConnection = async () => {
 
     // Test 2: Budget progress (exact curl equivalent)
     console.log('📋 Testing budget progress...');
-    const budgetResponse = await fetch('http://localhost:3000/api/budgets/progress', {
+    const budgetResponse = await fetch(require('../config/environment').getCurrentApiUrl() + '/budgets/progress', {
       method: 'GET',
       headers: {
         'Accept': '*/*',

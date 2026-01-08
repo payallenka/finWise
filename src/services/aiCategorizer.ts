@@ -7,7 +7,7 @@ import { AICategorizationRequest, AICategorizationResponse, ExpenseCategory } fr
 
 // Hugging Face configuration
 const HUGGING_FACE_API_URL = 'https://api-inference.huggingface.co/models/microsoft/DialoGPT-medium';
-const HUGGING_FACE_API_KEY = process.env.HUGGING_FACE_API_KEY || 'your-api-key-here';
+export const HUGGING_FACE_API_KEY = process.env.HUGGING_FACE_API_KEY || 'your-api-key-here';
 
 // Category keywords for fallback classification
 const CATEGORY_KEYWORDS: Record<ExpenseCategory, string[]> = {
